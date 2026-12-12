@@ -74,7 +74,7 @@ const useJson = process.argv.includes("--json");
 let allFindings = [];
 
 if (targets.length === 0) {
-  console.log(useJson ? "[]" : "Usage: node detect.mjs [--json] <file-or-dir> [...]");
+  console.log(useJson ? "[]" : "Usage: node hints.mjs [--json] <file-or-dir> [...]");
   process.exit(0);
 }
 

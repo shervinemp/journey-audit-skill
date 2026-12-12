@@ -146,7 +146,7 @@ Persist findings to a session (`scripts/session.mjs add`), then render with `scr
 ## Source verification methods
 
 - **Code inspection:** Read source files to verify behavior, error handling, loading states. Sets `verifiedBy: "code"`.
-- **Detector:** `node <skill-dir>/scripts/detect.mjs --json <target>` for static hints only. Never record a detector hint as a finding without verification.
+- **Detector:** `node <skill-dir>/scripts/hints.mjs --json <target>` for static hints only. Never record a detector hint as a finding without verification.
 - **Browser (required for visual verdicts):** Navigate the live app in a sandbox/staging environment, screenshot, inspect network and console. Sets `verifiedBy: "browser"` or `"both"`.
 - **DevTools:** Check console errors, a11y tree, computed styles, viewport sizes.
 

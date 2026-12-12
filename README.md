@@ -67,7 +67,7 @@ Visual Pass/Fail requires a rendered browser observation; source-only findings a
 
 ```
 node <skill-dir>/scripts/context.mjs                      # framework/routes/auth hints
-node <skill-dir>/scripts/detect.mjs --json <target>        # static hints (verify in browser)
+node <skill-dir>/scripts/hints.mjs --json <target>         # static hints (verify in browser)
 node <skill-dir>/scripts/session.mjs list|create|show|add|resolve|checkpoint
 node <skill-dir>/scripts/render.mjs <findings.json>
 node <skill-dir>/scripts/render.mjs --session <id> [root]

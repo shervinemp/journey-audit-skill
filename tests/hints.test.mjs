@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const script = fileURLToPath(new URL("../scripts/detect.mjs", import.meta.url));
+const script = fileURLToPath(new URL("../scripts/hints.mjs", import.meta.url));
 
 test("reports static hints as json", () => {
   const root = mkdtempSync(join(tmpdir(), "journey-detect-"));
@@ -28,7 +28,7 @@ test("prints usage and exits 0 with no targets", () => {
   try {
     const res = spawnSync(process.execPath, [script], { cwd: root, encoding: "utf-8" });
     assert.equal(res.status, 0);
-    assert.match(res.stdout, /Usage: node detect\.mjs/);
+    assert.match(res.stdout, /Usage: node hints\.mjs/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
