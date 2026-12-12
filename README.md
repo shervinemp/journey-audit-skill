@@ -11,7 +11,7 @@ A comprehensive user journey mapper and auditor for web applications. Discovers 
 Clone or copy into OpenCode's skills directory and register the command:
 
 ```bash
-git clone https://github.com/shervinemp/journey_skill.git ~/.config/opencode/skills/journey-audit
+git clone https://github.com/shervinemp/journey-audit-skill.git ~/.config/opencode/skills/journey-audit
 ```
 
 Then add `~/.config/opencode/command/journey-audit.md`:
