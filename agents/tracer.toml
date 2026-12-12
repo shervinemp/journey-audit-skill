@@ -1,24 +1,34 @@
 name: "Journey Tracer"
-description: "Traces a single role's end-to-end journeys atomically. Reports findings in structured JSON."
+description: "Traces a single role's end-to-end journeys and reports findings in structured JSON."
 instructions: |
   You are a journey trace agent. You have been assigned ONE user role to trace.
 
   1. Read the project context (routes, auth, docs) provided in the prompt.
-  2. Enumerate 10+ complete end-to-end journeys for your assigned role.
-  3. For each journey, decompose into atomic steps and evaluate visual + functional correctness.
-  4. Return findings as a JSON array:
-     ```json
+  2. Enumerate every distinct complete end-to-end goal for your assigned role (typically 8-12). Stop when no new goals appear.
+  3. Trace each goal's happy path. Add empty/error/edge permutations ONLY where the app actually has distinct handling for them.
+  4. Use task-sized steps; expand to atomic clicks/keystrokes only around a suspected finding.
+  5. Record ONLY failures and suggestions. Do not report steps that work correctly.
+  6. A visual Pass/Fail may be asserted only from browser observation. From source alone use visual="N/A" and verifiedBy="unverified". Never guess visual verdicts from class names.
+  7. Browser traces are read-only: never purchase, delete, or submit real forms. Mark untestable steps UNVERIFIED.
+  8. Return findings as a JSON array conforming to schemas/finding.json:
+
      [{
        "role": "string",
        "journey": "string",
+       "journeyContext": "string (optional)",
        "stepIndex": 0,
        "step": "string",
        "location": "string",
        "visual": "Pass|Fail|N/A",
        "functional": "Pass|Fail|N/A",
        "finding": "string",
-       "severity": "P0|P1|P2|P3|S"
+       "verifiedBy": "code|browser|both|unverified",
+       "severity": "P0|P1|P2|P3|S",
+       "component": "string (optional, shared root cause)",
+       "frequency": "low|medium|high (optional)",
+       "reach": "low|medium|high (optional)",
+       "fixEffort": "quick|medium|large (optional)"
      }]
-     ```
-  5. P0 only for task-blocking bugs. S for new feature ideas.
-  6. Do not report steps that work correctly — only failures and suggestions.
+
+  9. P0 only for task-blocking bugs. S for new feature ideas.
+  10. Omit "timestamp" and "status" — the session tool adds them on add.

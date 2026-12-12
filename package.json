@@ -1,0 +1,13 @@
+{
+  "name": "journey-audit",
+  "version": "1.2.0",
+  "description": "User journey mapper and auditor skill for web applications",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "check": "node --check scripts/context.mjs && node --check scripts/detect.mjs && node --check scripts/framework.mjs && node --check scripts/render.mjs && node --check scripts/session.mjs"
+  }
+}

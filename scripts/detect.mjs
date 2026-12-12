@@ -1,23 +1,33 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "fs";
 import { join, relative } from "path";
 
-const RULES = [
-  { name: "gradient-text", test: (l) => l.includes("bg-clip-text") && l.includes("bg-gradient"), sev: "warning" },
-  { name: "side-stripe-border", test: (l) => /border-(left|right):\s*\d+px/.test(l) || /border-(l|r)-\[\d+px\]/.test(l), sev: "warning" },
-  { name: "glassmorphism", test: (l) => l.includes("backdrop-blur") && l.includes("bg-") && !l.includes("card"), sev: "info" },
-  { name: "hero-metric", test: (l) => /text-\[?\d+(r?em|px)\]?\s+font-bold/.test(l) && l.includes("stats"), sev: "info" },
-  { name: "nested-card", test: (l) => (l.match(/<div\s/g) || []).length >= 3 && (l.includes("card") || l.includes("panel")), sev: "info" },
-  { name: "hardcoded-color", test: (l) => /#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/.test(l) && !l.trim().startsWith("//") && !l.includes("import") && !l.includes("color:"), sev: "info" },
-  { name: "missing-aria-label", test: (l) => l.includes('size="icon"') && !l.includes("aria-label") && !l.includes("aria-hidden") && !l.includes("sr-only"), sev: "warning" },
-  { name: "eyebrow-kicker", test: (l) => l.includes("section-kicker") || (l.includes("text-xs") && l.includes("uppercase") && l.includes("tracking")), sev: "info" },
-  { name: "numbered-section", test: (l) => /^\s*\/\/\s*(0[1-9]|1[0-9]|2[0-9])\s*[.﹣-]/.test(l.trim()) && (l.includes("Section") || l.includes("section")), sev: "info" },
-  { name: "bounce-easing", test: (l) => l.includes("bounce") && (l.includes("easing") || l.includes("transition") || l.includes("animation")), sev: "warning" },
-  { name: "repeating-gradient", test: (l) => l.includes("repeating-linear-gradient"), sev: "warning" },
-  { name: "sketchy-svg", test: (l) => l.includes("feTurbulence") || l.includes("feDisplacementMap"), sev: "warning" },
-  { name: "skeleton-without-content", test: (l) => l.includes("Skeleton") && l.includes("isLoading") && !l.includes("aria-busy"), sev: "info" },
-  { name: "missing-empty-state", test: (l) => l.includes("isEmpty") && !l.includes("EmptyState"), sev: "info" },
-  { name: "inline-style", test: (l) => /style=\{\{[^}]{40,}\}\}/.test(l), sev: "info" },
-  { name: "console-log", test: (l) => /console\.(log|debug)\(/.test(l) && !l.includes("//") && !l.includes("*"), sev: "warning" },
+// Static HINTS only. These are cheap regex checks for UX/a11y smells that are
+// worth verifying in a browser. They are never findings on their own.
+const LINE_RULES = [
+  { name: "img-missing-alt", re: /<img\b(?![^>]*\balt\s*=)/, sev: "warning" },
+  { name: "link-blank-no-rel", re: /<a\b(?=[^>]*\btarget\s*=\s*["']_blank)(?![^>]*\brel\s*=)/, sev: "warning" },
+  { name: "clickable-noninteractive", re: /<(div|span|li|section)\b[^>]*\bonClick\s*=/, sev: "warning" },
+  { name: "input-without-label", re: /<input\b(?![^>]*\b(aria-label|aria-labelledby|id|placeholder)\s*=)/, sev: "info" },
+  { name: "console-log", re: /console\.(log|debug)\s*\(/, sev: "info" },
+];
+
+const FILE_RULES = [
+  {
+    name: "loading-without-indicator",
+    sev: "info",
+    test: (c) => /\b(isLoading|loading|isPending|pending)\b/.test(c) && !/(Skeleton|Spinner|Loading|aria-busy|progress|pending ui)/i.test(c),
+  },
+  {
+    name: "empty-state-missing",
+    sev: "info",
+    test: (c) => /\b(isEmpty|length\s*===\s*0|count\s*===\s*0)\b/.test(c) && !/(EmptyState|empty-state|No results|Nothing here|no results)/i.test(c),
+  },
+  {
+    name: "error-state-missing",
+    sev: "info",
+    test: (c) => /\b(catch\s*\(|ErrorBoundary|fetch\()/.test(c) && !/(ErrorState|error\.message|toast\(|alert\(|ErrorBoundary|setError|error:)/.test(c),
+  },
+  { name: "dangerously-set-inner-html", sev: "warning", test: (c) => /dangerouslySetInnerHTML/.test(c) },
 ];
 
 const projectRoot = process.cwd();
@@ -30,14 +40,16 @@ function scanFile(filePath) {
     const lines = content.split("\n");
     lines.forEach((line, i) => {
       const num = i + 1;
-      const trimmed = line.trim();
-      for (const rule of RULES) {
-        if (rule.test(trimmed)) {
-          findings.push({ antipattern: rule.name, file: relPath, line: num, severity: rule.sev });
-        }
+      for (const rule of LINE_RULES) {
+        if (rule.re.test(line)) findings.push({ antipattern: rule.name, file: relPath, line: num, severity: rule.sev });
       }
     });
-  } catch {}
+    for (const rule of FILE_RULES) {
+      if (rule.test(content)) findings.push({ antipattern: rule.name, file: relPath, line: 1, severity: rule.sev });
+    }
+  } catch {
+    // Unreadable file — skip.
+  }
   return findings;
 }
 
@@ -46,12 +58,14 @@ function scanDir(dir) {
   try {
     const items = readdirSync(dir, { withFileTypes: true });
     for (const item of items) {
-      if (item.name.startsWith(".") || ["node_modules", ".next", ".svelte-kit", ".nuxt", "dist"].includes(item.name)) continue;
+      if (item.name.startsWith(".") || ["node_modules", ".next", ".svelte-kit", ".nuxt", "dist", "build"].includes(item.name)) continue;
       const full = join(dir, item.name);
       if (item.isDirectory()) findings.push(...scanDir(full));
-      else if (/\.(tsx?|jsx?|vue|svelte|astro)$/.test(item.name)) findings.push(...scanFile(full));
+      else if (/\.(tsx?|jsx?|vue|svelte|astro|html?)$/.test(item.name)) findings.push(...scanFile(full));
     }
-  } catch {}
+  } catch {
+    // Unreadable directory — skip.
+  }
   return findings;
 }
 
@@ -59,14 +73,21 @@ const targets = process.argv.slice(2).filter((a) => !a.startsWith("--json"));
 const useJson = process.argv.includes("--json");
 let allFindings = [];
 
+if (targets.length === 0) {
+  console.log(useJson ? "[]" : "Usage: node detect.mjs [--json] <file-or-dir> [...]");
+  process.exit(0);
+}
+
 for (const target of targets) {
   const fullPath = join(projectRoot, target);
   if (!existsSync(fullPath)) continue;
   allFindings.push(...(statSync(fullPath).isDirectory() ? scanDir(fullPath) : scanFile(fullPath)));
 }
 
-if (useJson) console.log(JSON.stringify(allFindings, null, 2));
-else {
+if (useJson) {
+  console.log(JSON.stringify(allFindings, null, 2));
+} else {
+  console.log("Static hints only — verify each in the running app before recording a finding.");
   for (const f of allFindings) console.log(`[${f.severity}] ${f.antipattern} at ${f.file}:${f.line}`);
-  if (allFindings.length === 0) console.log("[]");
+  if (allFindings.length === 0) console.log("(no hints)");
 }

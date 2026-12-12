@@ -6,18 +6,18 @@ The core of the journey audit. Run after Setup (routes mapped, framework detecte
 
 Roles are specific to the application. Discover them by scanning:
 
-- **Auth system**: Check for role enums, permission arrays, admin/mod checks. Common roles: visitor, user, business_owner, moderator, admin, super_admin.
+- **Auth system**: Check for role enums, permission arrays, admin/mod checks, middleware, root `auth.ts`, Clerk/Supabase/better-auth config. Common roles: visitor, user, business_owner, moderator, admin, super_admin.
 - **Route guards**: Middleware files, layout checks, `protectedProcedure` equivalents.
 - **Business model**: If the app has listings/posts/events, there's likely an owner role.
 - **Domain**: What parties naturally exist? Buyer/seller? Host/guest? Employer/job-seeker?
 
-For each role, list every entry point (URL or trigger) they can use.
+For each role, list every entry point (URL or trigger), including API routes and server actions that can start a journey.
 
 ## Step 2: Enumerate complete journeys per role
 
-For each role, brainstorm every end-to-end goal. Minimum 10 per role.
+For each role, brainstorm every distinct complete end-to-end goal. **Target 8–12; stop when two consecutive roles yield no new goals.** Do not pad the list with invented journeys — an untraceable journey produces noise.
 
-A valid journey is a **complete, atomic goal** from the user's perspective — not a partial action.
+A valid journey is a **complete goal** from the user's perspective — not a partial action.
 
 | Instead of | Use |
 |---|---|
@@ -25,15 +25,19 @@ A valid journey is a **complete, atomic goal** from the user's perspective — n
 | "Submit a form" | "Register as a business owner, verify email, set up profile, and publish first listing" |
 | "View dashboard" | "Check monthly revenue, see new leads, and export a report" |
 
-Include journeys for:
-- **Happy path** — everything works as intended
-- **Empty/null state** — page has no data to display
-- **Error state** — network failure, server 500, validation failure
-- **Edge case** — banned user, expired content, soft-deleted item, permission denied, rate limited
+Include, **where the app actually has distinct handling for them**:
+- **Happy path** — always.
+- **Empty/null state** — only if there is an empty-state branch or component.
+- **Error state** — only if there is a catch, error boundary, or error UI.
+- **Edge case** — only if there is a real permission check, expiry rule, or soft-delete filter.
 
-## Step 3: Trace each journey atomically
+Do not invent permutations for flows that have no such handling.
 
-Decompose into atomic user actions. Each action is one indivisible interaction:
+## Step 3: Trace each journey
+
+Decompose into **task-sized steps** by default (e.g., "enter search query and submit", "open third result", "write a review while signed out"). Expand to atomic interactions — a navigation, click, keystroke, scroll, form submission — **only around a suspected finding**, so the report points to a precise action.
+
+Example expansion around a problem:
 
 ```
 navigate to /search
@@ -45,22 +49,13 @@ navigate to /search
 → scroll to third result
 → click result
 → page navigates to /products/123
-→ observe product hero image loading
-→ read description
 → scroll to reviews
-→ click "Write a review"
-→ observe auth modal (user not logged in)
-→ click "Sign in"
-→ fill email field
-→ fill password field
-→ click "Submit"
-→ observe form validation on empty fields
-→ ...
+→ observe reviews section with zero results   ← finding: no empty state
 ```
 
-For each atomic step, evaluate:
+For each **logged finding**, evaluate:
 
-**Visual check:**
+**Visual check** — only assert Pass/Fail from a rendered browser observation:
 - Is the UI clear about what to do next? (affordance)
 - Are there competing or confusing CTAs?
 - Is the visual hierarchy right?
@@ -69,7 +64,9 @@ For each atomic step, evaluate:
 - Are touch targets ≥44px on mobile?
 - Is the state transition smooth (no layout shift)?
 
-**Functional check:**
+If you only read source, set `visual: "N/A"` and `verifiedBy: "unverified"`. Do not infer a visual verdict from class names or component names.
+
+**Functional check** — verifiable from code, browser, or both:
 - Does the action produce the correct result?
 - Are there loading indicators for async operations?
 - Are errors caught and surfaced to the user in plain language?
@@ -79,19 +76,32 @@ For each atomic step, evaluate:
 - Is authorization enforced (can a visitor access an owner-only page)?
 - Are form validations helpful (specific, inline, actionable)?
 
+**Safety:** browser traces are read-only. Never complete a purchase, delete data, or submit a real external form. If a step requires state mutation and no sandbox exists, mark it UNVERIFIED.
+
 ## Step 4: Classify every finding
 
-| Column | Value |
-|--------|-------|
-| Role | Which party / user type |
-| Journey | Which end-to-end goal |
-| Step # | Index in the atomic sequence |
-| Step | The atomic action |
-| Location | Route / component / file path |
-| Visual | Pass / Fail / N/A |
-| Functional | Pass / Fail / N/A |
-| Finding | Description of the issue |
-| Severity | P0-P3 or S |
+Use the canonical schema in `schemas/finding.json` exactly. Every finding has:
+
+| Field | Value |
+|---|---|
+| role | Which party / user type |
+| journey | Which end-to-end goal |
+| journeyContext | Optional: who, why, when |
+| stepIndex | Index in the step sequence |
+| step | The action |
+| location | Route / component / file path |
+| visual | Pass / Fail / N/A |
+| functional | Pass / Fail / N/A |
+| finding | Description of the issue |
+| verifiedBy | code / browser / both / unverified |
+| severity | P0 / P1 / P2 / P3 / S |
+| component | Optional: shared component root cause (used to dedupe) |
+| frequency | Optional: low / medium / high |
+| reach | Optional: low / medium / high |
+| fixEffort | Optional: quick / medium / large |
+| status | open / fixed / accepted |
+
+**Log only failures and suggestions.** A step that works is not a finding.
 
 **Severity definitions:**
 - **P0 — Blocking:** User cannot complete the goal. Showstopper.
@@ -102,7 +112,7 @@ For each atomic step, evaluate:
 
 ## Step 5: Produce the Journey Audit Matrix
 
-Group by role:
+Persist findings to a session (`scripts/session.mjs add`), then render with `scripts/render.mjs`. The renderer groups by role and journey, dedupes shared components, and sorts by severity → reach → frequency → fix effort.
 
 ```
 ## [Role] — [N journeys, M findings total]
@@ -112,40 +122,32 @@ Group by role:
 
 **Entry point:** [route or trigger] → **Success state:** [what "done" looks like]
 
-| # | Step | Visual | Functional | Finding | Severity |
-|---|------|--------|------------|---------|----------|
-| 1 | action description | Pass | Pass | — | — |
-| 2 | action description | Fail | Pass | Button has no hover state (P3) | P3 |
-```
+| # | Step | Visual | Functional | Finding | Verified | Severity |
+|---|------|--------|------------|---------|----------|----------|
 
-Then produce a **Cross-Role Summary:**
-
-```
 ## Cross-Role Summary
 
 ### Critical (P0) — [count]
 1. [Finding] — [role/journey]
-2. [Finding] — [role/journey]
 
 ### Major (P1) — [count]
 ...
 
 ### Common patterns
-- [Pattern that appeared across multiple roles/journeys]
-- [Another pattern]
+- [Pattern appearing across multiple roles/journeys, with occurrence count]
 
 ### Feature suggestions (S)
 1. **Suggestion** — [rationale from trace findings]
 
 ### Recommended next commands
-- `$journey-audit trace <role/journey>` — deep-dive a specific journey
+- `/journey-audit trace <role>` — deep-dive a specific journey
 ```
 
 ## Source verification methods
 
-- **Code inspection:** Read source files to verify behavior, error handling, loading states
-- **Detector:** Run `<skill-dir>/scripts/detect.mjs --json <target>` for antipattern scans
-- **Browser (if available):** Navigate the live app, inspect network tab, check rendering
-- **DevTools (if available):** Check console errors, Lighthouse, a11y tree
+- **Code inspection:** Read source files to verify behavior, error handling, loading states. Sets `verifiedBy: "code"`.
+- **Detector:** `node <skill-dir>/scripts/detect.mjs --json <target>` for static hints only. Never record a detector hint as a finding without verification.
+- **Browser (required for visual verdicts):** Navigate the live app in a sandbox/staging environment, screenshot, inspect network and console. Sets `verifiedBy: "browser"` or `"both"`.
+- **DevTools:** Check console errors, a11y tree, computed styles, viewport sizes.
 
-When a step can only be verified via one method, note the method used and mark anything uncertain as UNVERIFIED.
+When a step can only be verified via one method, note the method and mark anything uncertain as UNVERIFIED.

@@ -4,7 +4,7 @@ Quick role discovery without deep tracing. Use for an initial overview or when y
 
 ## Step 1: Scan routes
 
-Read the routing table from `context.mjs` output. Group routes by access level:
+Run `node <skill-dir>/scripts/context.mjs` and read its route list as a **lead only** — the script's `warnings` field flags low-confidence detection. Open the routing files and confirm. Group routes by access level:
 - Public (no auth required)
 - Auth required (any logged-in user)
 - Role-gated (admin, moderator, owner)
@@ -17,6 +17,8 @@ For each access level, infer the role:
 - Auth required → Authenticated User
 - Role-gated → read the role enum, permission checks, middleware
 - Owner-only → Business Owner, Event Organizer, Staff
+
+`hasAuth: false` from the script is not proof of no auth — it only means no known path was found. Check middleware, root `auth.ts`, and third-party auth config before concluding.
 
 ## Step 3: Map entry points per role
 
